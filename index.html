@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Blackjack Strategy Assistant</title>
+
+<style>
+  :root{
+    --bg:#071028; --panel:#0f1a2b; --muted:#9fb4c9; --accent:#6fffe9; --accent-2:#1fe3d8;
+    --danger:#ff6b6b; --glass: rgba(255,255,255,0.03);
+    --card-w:48px;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,Segoe UI,system-ui,Roboto,Arial,sans-serif;background:linear-gradient(180deg,#041022 0%, #071028 100%);color:#e6f7f5}
+  .wrap{max-width:900px;margin:10px auto;padding:12px;display:grid;grid-template-columns:1fr;gap:12px}
+  header{display:flex;align-items:center;justify-content:space-between}
+  h1{font-size:1rem;margin:0;color:var(--accent)}
+  .panel{background:var(--panel);border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,0.5)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .cards-grid{display:flex;gap:8px;flex-wrap:wrap}
+  .card-btn{width:var(--card-w);height:48px;border-radius:8px;background:var(--glass);border:1px solid rgba(255,255,255,0.04);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--muted);cursor:pointer}
+  .card-btn.active{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#022;box-shadow:0 6px 18px rgba(31,227,216,0.12);border:none}
+  .big{font-size:1.25rem;font-weight:700;color:var(--accent)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:#022;font-weight:700;cursor:pointer;box-shadow:0 6px 14px rgba(31,227,216,0.08)}
+  .btn.ghost{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.04)}
+  .btn.warn{background:var(--accent-2);color:#022}
+  .btn.red{background:var(--danger);color:#fff}
+  .result{margin-top:10px;padding:12px;border-radius:10px;background:linear-gradient(180deg,rgba(111,255,233,0.06), rgba(255,255,255,0.02));text-align:center}
+  .flex{display:flex;gap:8px;align-items:center}
+  .score{font-size:0.9rem;color:var(--muted)}
+  .history{max-height:260px;overflow:auto;padding:8px;background:rgba(255,255,255,0.02);border-radius:8px}
+  .history-item{padding:8px;border-bottom:1px dashed rgba(255,255,255,0.03);font-size:0.9rem}
+  .tabs{display:flex;gap:8px;margin-bottom:8px}
+  .tab{padding:8px 12px;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer;border:1px solid rgba(255,255,255,0.02)}
+  .tab.active{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#022}
+  .cheatsheet{font-size:0.82rem;color:var(--muted);line-height:1.35}
+  footer{font-size:0.75rem;color:#7fb6c4;text-align:center;padding:6px}
+  @media(min-width:760px){ .wrap{grid-template-columns: 1fr 360px} header h1{font-size:1.25rem} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Main panel -->
+    <div class="panel" id="playPanel">
+      <header>
+        <h1>Blackjack Strategy Assistant</h1>
+        <div class="score" id="scoreboard">Rounds: 0</div>
+      </header>
+
+      <div style="margin-top:12px" class="tabs" id="tabs">
+        <div class="tab active" data-tab="play">Play</div>
+        <div class="tab" data-tab="cheat">Cheat Sheet</div>
+      </div>
+
+      <!-- PLAY TAB -->
+      <div id="playTab">
+        <div style="margin-bottom:8px" class="row">
+          <div>
+            <div class="small muted">Player (active hand)</div>
+            <div class="row cards-grid" id="playerCards"></div>
+            <div style="margin-top:8px" class="row">
+              <button class="btn ghost" id="clearHand">Clear Hand</button>
+            </div>
+            <div style="margin-top:10px" class="result">
+              <div>Player total: <span id="playerTotal" class="big">—</span></div>
+              <div style="margin-top:6px">Dealer upcard: <span id="dealerCard" class="big">—</span></div>
+            </div>
+          </div>
+
+          <div style="margin-left:auto;min-width:170px">
+            <div style="margin-bottom:8px" class="muted">Dealer</div>
+            <div id="dealerBtns" class="cards-grid"></div>
+            <div style="margin-top:10px" class="controls">
+              <button class="btn" id="hitBtn">Hit</button>
+              <button class="btn" id="standBtn">Stand</button>
+              <button class="btn warn" id="doubleBtn">Double</button>
+              <button class="btn ghost" id="splitBtn">Split</button>
+            </div>
+            <div style="margin-top:10px">
+              <button class="btn ghost" id="endRoundBtn">End Round (Log)</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px" class="row">
+          <div style="flex:1">
+            <div class="muted">Card selector (tap to add to player hand)</div>
+            <div id="cardSelector" class="cards-grid" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px" class="result">
+          <div>Recommended move:</div>
+          <div id="recommendation" class="big">—</div>
+        </div>
+      </div>
+
+      <!-- CHEAT SHEET TAB -->
+      <div id="cheatTab" style="display:none;margin-top:12px">
+        <div class="cheatsheet">
+          <strong>Basic Strategy — Quick</strong>
+          <ul>
+            <li>Hard 8 or less → Hit</li>
+            <li>9 vs 3–6 → Double, otherwise Hit</li>
+            <li>10 vs 2–9 → Double, otherwise Hit</li>
+            <li>11 vs 2–10 → Double, vs A → Hit</li>
+            <li>12 vs 4–6 → Stand, otherwise Hit</li>
+            <li>13–16 vs 2–6 → Stand, otherwise Hit</li>
+            <li>17+ → Stand</li>
+            <li>A,7 → Double vs 3–6; Stand vs 2,7,8; Hit vs 9–A</li>
+            <li>Split A,A and 8,8 always. Never split 10s, split 5s as 10 (double)</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: history & controls -->
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong>Session History</strong></div>
+        <div><button class="btn ghost" id="resetAll">Reset</button></div>
+      </div>
+
+      <div style="margin-top:10px" class="history" id="historyBox">
+        <div class="history-item">No rounds yet — play a round and press End Round.</div>
+      </div>
+
+      <div style="margin-top:12px" class="row">
+        <div style="flex:1">
+          <div class="muted">Totals</div>
+          <div style="font-weight:700;font-size:1.1rem;margin-top:6px" id="totals">Rounds: 0</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="muted"><small>Tip: use split-screen or a second browser window on mobile to keep the assistant visible while you play.</small></div>
+      <footer>Built for personal use — use responsibly</footer>
+    </div>
+  </div>
+
+<script>
+// --- Utilities & state ---
+const CARD_LIST = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+let playerHand = [];
+let dealerUp = null;
+let rounds = [];
+
+// DOM refs
+const playerCardsEl = document.getElementById('playerCards');
+const cardSelectorEl = document.getElementById('cardSelector');
+const dealerBtnsEl = document.getElementById('dealerBtns');
+const recommendationEl = document.getElementById('recommendation');
+const playerTotalEl = document.getElementById('playerTotal');
+const dealerCardEl = document.getElementById('dealerCard');
+const historyBox = document.getElementById('historyBox');
+const scoreboard = document.getElementById('scoreboard');
+const totalsEl = document.getElementById('totals');
+
+function makeBtn(text, cls='card-btn') {
+  const b = document.createElement('button');
+  b.className = cls;
+  b.textContent = text;
+  return b;
+}
+
+// build selectors
+CARD_LIST.forEach(c => {
+  const b = makeBtn(c);
+  b.addEventListener('click', ()=> addPlayerCard(c));
+  cardSelectorEl.appendChild(b);
+});
+CARD_LIST.forEach(c => {
+  const b = makeBtn(c);
+  b.addEventListener('click', ()=> setDealer(c));
+  dealerBtnsEl.appendChild(b);
+});
+
+// localStorage helpers
+function saveState(){
+  try {
+    localStorage.setItem('bj_state', JSON.stringify({ playerHand, dealerUp, rounds }));
+  } catch (e) {
+    console.warn('Failed to save state', e);
+  }
+}
+function loadState(){
+  try {
+    const s = JSON.parse(localStorage.getItem('bj_state') || '{}');
+    if (s.playerHand) playerHand = s.playerHand;
+    if (s.dealerUp) dealerUp = s.dealerUp;
+    if (s.rounds) rounds = s.rounds;
+  } catch (e) {
+    console.warn('Failed to load state', e);
+  }
+}
+
+// player card add / render
+function addPlayerCard(card) {
+  playerHand.push(card);
+  renderPlayer(); computeAndShow(); saveState();
+}
+function clearHand() {
+  playerHand = [];
+  renderPlayer(); computeAndShow(); saveState();
+}
+function setDealer(card) {
+  dealerUp = card;
+  Array.from(dealerBtnsEl.children).forEach(btn => btn.classList.toggle('active', btn.textContent === card));
+  dealerCardEl.textContent = card;
+  computeAndShow(); saveState();
+}
+function renderPlayer() {
+  playerCardsEl.innerHTML = '';
+  playerHand.forEach((c,i) => {
+    const btn = makeBtn(c);
+    btn.addEventListener('click', ()=> {
+      if (confirm('Remove this card?')) {
+        playerHand.splice(i,1);
+        renderPlayer(); computeAndShow(); saveState();
+      }
+    });
+    playerCardsEl.appendChild(btn);
+  });
+  playerTotalEl.textContent = playerHand.length ? handSum(playerHand) : '—';
+}
+
+// --- Strategy logic ---
+function cardValue(c) {
+  if (c === 'A') return 11;
+  if (['K','Q','J'].includes(c)) return 10;
+  return parseInt(c,10);
+}
+function handSum(hand) {
+  let total = hand.reduce((s,c)=> s + cardValue(c), 0);
+  let aces = hand.filter(c=>c==='A').length;
+  while (total > 21 && aces > 0) { total -= 10; aces--; }
+  return total;
+}
+function isPair(hand) {
+  if (hand.length !== 2) return false;
+  const a = (['10','J','Q','K'].includes(hand[0]) ? '10' : hand[0]);
+  const b = (['10','J','Q','K'].includes(hand[1]) ? '10' : hand[1]);
+  return a === b;
+}
+function isSoft(hand) {
+  return hand.includes('A') && handSum(hand) !== hand.reduce((s,c)=> s + ((c==='A')?11:cardValue(c)),0);
+}
+
+function basicStrategy(hand, dealer) {
+  if (!hand.length || !dealer) return 'Select cards';
+  const dealerVal = cardValue(dealer);
+  const total = handSum(hand);
+
+  // pair strategy
+  if (isPair(hand)) {
+    let card = (['10','J','Q','K'].includes(hand[0]) ? '10' : hand[0]);
+    if (card === 'A' || card === '8') return 'Split';
+    if (card === '10') return 'Stand';
+    if (card === '9') return ([2,3,4,5,6,8,9].includes(dealerVal) ? 'Split' : 'Stand');
+    if (card === '7') return (dealerVal >= 2 && dealerVal <= 7 ? 'Split' : 'Hit');
+    if (card === '6') return (dealerVal >= 2 && dealerVal <= 6 ? 'Split' : 'Hit');
+    if (card === '5') return (dealerVal >= 2 && dealerVal <= 9 ? 'Double' : 'Hit');
+    if (card === '4') return (dealerVal === 5 || dealerVal === 6 ? 'Split' : 'Hit');
+    if (card === '3' || card === '2') return (dealerVal >= 2 && dealerVal <= 7 ? 'Split' : 'Hit');
+  }
+
+  // soft hands (A + x)
+  if (hand.includes('A') && hand.length === 2) {
+    const other = hand[0] === 'A' ? hand[1] : hand[0];
+    const v = cardValue(other);
+    if ([2,3].includes(v)) return (dealerVal >=5 && dealerVal <=6) ? 'Double' : 'Hit';
+    if ([4,5].includes(v)) return (dealerVal >=4 && dealerVal <=6) ? 'Double' : 'Hit';
+    if (v === 6) return (dealerVal >=3 && dealerVal <=6) ? 'Double' : 'Hit';
+    if (v === 7) {
+      if (dealerVal >=3 && dealerVal <=6) return 'Double';
+      if ([2,7,8].includes(dealerVal)) return 'Stand';
+      return 'Hit';
+    }
+    if ([8,9].includes(v)) return 'Stand';
+  }
+
+  // hard totals
+  if (total <= 8) return 'Hit';
+  if (total === 9) return (dealerVal >=3 && dealerVal <=6) ? 'Double' : 'Hit';
+  if (total === 10) return (dealerVal >=2 && dealerVal <=9) ? 'Double' : 'Hit';
+  if (total === 11) return (dealerVal >=2 && dealerVal <=10) ? 'Double' : 'Hit';
+  if (total === 12) return (dealerVal >=4 && dealerVal <=6) ? 'Stand' : 'Hit';
+  if (total >= 13 && total <= 16) return (dealerVal >=2 && dealerVal <=6) ? 'Stand' : 'Hit';
+  return 'Stand';
+}
+
+function computeAndShow() {
+  const rec = basicStrategy(playerHand, dealerUp);
+  recommendationEl.textContent = rec;
+  splitBtn.classList.toggle('active', rec === 'Split');
+  doubleBtn.classList.toggle('active', rec === 'Double');
+  scoreboard.textContent = `Rounds: ${rounds.length}`;
+}
+
+// buttons
+const hitBtn = document.getElementById('hitBtn');
+const standBtn = document.getElementById('standBtn');
+const doubleBtn = document.getElementById('doubleBtn');
+const splitBtn = document.getElementById('splitBtn');
+const endRoundBtn = document.getElementById('endRoundBtn');
+const clearHandBtn = document.getElementById('clearHand');
+const resetAllBtn = document.getElementById('resetAll');
+
+hitBtn.addEventListener('click', ()=> {
+  const c = prompt('Enter card you received (2-10,J,Q,K,A):');
+  if (!c) return;
+  const normalized = normalizeInputCard(c);
+  playerHand.push(normalized);
+  renderPlayer(); computeAndShow(); saveState();
+});
+standBtn.addEventListener('click', ()=> alert('You chose STAND.'));
+doubleBtn.addEventListener('click', ()=> alert('You chose DOUBLE.'));
+splitBtn.addEventListener('click', ()=> alert('Split logic handled manually.'));
+
+endRoundBtn.addEventListener('click', ()=> {
+  if (!playerHand.length || !dealerUp) return alert('Set player hand and dealer card first.');
+  const chosenAction = prompt('Enter final action (optional):');
+  rounds.push({ hand: [...playerHand], dealer: dealerUp, action: chosenAction || '', ts: new Date().toLocaleTimeString() });
+  renderHistory();
+  playerHand = []; dealerUp = null;
+  Array.from(dealerBtnsEl.children).forEach(btn => btn.classList.remove('active'));
+  renderPlayer(); computeAndShow(); saveState();
+});
+
+clearHandBtn.addEventListener('click', ()=> { playerHand=[]; renderPlayer(); computeAndShow(); saveState(); });
+resetAllBtn.addEventListener('click', ()=> {
+  if (!confirm('Reset session history and rounds?')) return;
+  rounds=[]; playerHand=[]; dealerUp=null;
+  localStorage.removeItem('bj_state');
+  renderHistory(); renderPlayer(); computeAndShow();
+});
+
+// helper functions
+function renderHistory(){
+  historyBox.innerHTML = '';
+  if (!rounds.length) {
+    historyBox.innerHTML = '<div class="history-item">No rounds yet — play a round and press End Round.</div>';
+  } else {
+    rounds.slice().reverse().forEach((r,idx)=>{
+      const div = document.createElement('div');
+      div.className = 'history-item';
+      div.innerHTML = `<div><strong>#${rounds.length-idx}</strong> ${r.ts}</div>
+      <div>Hand: ${r.hand.join(', ')} • Dealer: ${r.dealer} ${r.action? '• Action: '+r.action : ''}</div>`;
+      historyBox.appendChild(div);
+    });
+  }
+  totalsEl.textContent = `Rounds: ${rounds.length}`;
+  scoreboard.textContent = `Rounds: ${rounds.length}`;
+}
+
+// normalize card text from prompt input
+function normalizeInputCard(text){
+  if (!text) return null;
+  const t = String(text).trim().toUpperCase();
+  if (t === '1') return 'A';
+  if (t === '11') return 'J';
+  if (t === '12') return 'Q';
+  if (t === '13') return 'K';
+  if (['A','J','Q','K'].includes(t)) return t;
+  if (!isNaN(parseInt(t,10)) && parseInt(t,10) >= 2 && parseInt(t,10) <= 10) return String(parseInt(t,10));
+  // fallback
+  return '2';
+}
+
+// tabs switching
+document.getElementById('tabs').addEventListener('click', (e)=>{
+  const t = e.target.closest('.tab');
+  if (!t) return;
+  Array.from(document.querySelectorAll('.tab')).forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  if (t.dataset.tab === 'play') {
+    document.getElementById('playTab').style.display = ''; document.getElementById('cheatTab').style.display='none';
+  } else {
+    document.getElementById('playTab').style.display = 'none'; document.getElementById('cheatTab').style.display='';
+  }
+});
+
+// initial load
+loadState();
+renderPlayer();
+computeAndShow();
+renderHistory();
+</script>
+</body>
+  </html>
